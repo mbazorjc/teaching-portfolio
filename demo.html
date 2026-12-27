@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live lesson: How does a drive control a motor?</title><link rel="stylesheet" href="style.css"><style>
+body{background:var(--soft)}.bar{background:#fff;border-bottom:1px solid var(--line)}.bar .w,.wrap{max-width:1240px;margin:0 auto;padding:10px 20px}.bar .w{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tab{background:none;border:0;border-bottom:3px solid transparent;padding:8px 10px;font:600 15px inherit;font-family:inherit;color:var(--mute);cursor:pointer}.tab[aria-current=step]{color:var(--acc);border-color:var(--acc)}
+.step{min-height:112px;padding:6px 0 10px}.step h1{font-size:30px;margin:0 0 8px}.step p{margin:4px 0;max-width:95ch;font-size:18px}
+.lab{display:grid;grid-template-columns:1.25fr 1fr;gap:16px}.box{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px}canvas,svg{display:block;width:100%;height:auto}
+.ctl{display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:18px;align-items:end;margin-top:10px}.ctl label{font-weight:600;font-size:15px;display:block}.ctl input[type=range]{width:100%;accent-color:var(--acc);height:28px}select{font:inherit;font-size:15px;padding:6px;width:100%}
+.read{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 14px;margin-top:10px}.read div{font-size:14px;color:var(--mute)}.read b{display:block;font-size:23px;color:var(--ink);font-variant-numeric:tabular-nums}
+.opts{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}.opts button{background:#fff;border:1.5px solid var(--line);border-radius:6px;padding:9px 14px;font:16px inherit;font-family:inherit;cursor:pointer}.opts button.sel{border-color:var(--acc);background:#e4f0f1}.opts button.good{border-color:var(--ok);background:#e6f3e8}.opts button.bad{border-color:var(--warn);background:#fbeae2}
+.step.big{max-width:900px;margin:7vh auto}.step.big h1{font-size:42px}.step.big p{font-size:24px;margin:12px 0}.step.big .opts{flex-direction:column;align-items:flex-start;margin:22px 0}.step.big .opts button{font-size:22px;padding:15px 22px;width:100%;max-width:560px;text-align:left}.zh{color:var(--mute);font-size:.88em}.nav{display:flex;gap:10px;margin-left:auto}.note{font-size:14px;color:var(--mute);margin:8px 0 0}
+@media(max-width:900px){.lab,.ctl{grid-template-columns:1fr}.read{grid-template-columns:repeat(2,1fr)}.step{min-height:0}.nav{margin-left:0}}
+</style></head><body>
+<div class="bar"><div class="w" id="tabs"><a href="index.html" style="margin-right:10px">Portfolio</a></div></div>
+<div class="wrap"><div class="step" id="step" aria-live="polite"></div>
+<div class="lab" id="lab"><div class="box"><canvas id="cell" width="900" height="380" role="img" aria-label="Conveyor delivering parts to a robot arm"></canvas>
+<div class="ctl"><div><label for="f">Drive frequency <span class="zh">频率</span>: <span id="fv"></span> Hz</label><input id="f" type="range" min="5" max="60" step="1" value="50"></div>
+<div><label for="mode">Voltage control</label><select id="mode"><option value="vf">Follows frequency</option><option value="fixed">Fixed at 380 V</option></select></div>
+<div><label for="load">Load torque <span class="zh">负载转矩</span></label><select id="load"><option value="2">Light, 2 N·m</option><option value="5" selected>Normal, 5 N·m</option><option value="10">Heavy, 10 N·m</option></select><label style="font-weight:400;margin-top:6px"><input type="checkbox" id="boost"> Low-speed voltage boost</label></div></div></div>
+<div class="box"><svg id="chart" viewBox="0 0 520 330" role="img" aria-label="Motor torque against speed"></svg><div class="read" id="read"></div></div></div>
+<p class="note">Classroom model of a 1.5 kW, 4-pole, 380 V, 50 Hz induction motor with a 30:1 gearbox and 80 mm drum. It leaves out magnetic saturation, so a real over-fluxed motor draws even more current. Real drives also follow the maker's settings.</p></div>
+<script src="sim.js"></script><script>
+const $=i=>document.getElementById(i);let cur=0,picked={};
+const steps=[
+{t:'Question',h:'The robot is waiting. Why?',b:'<p>The robot <span class="zh">机器人</span> can pick one part every <b>4 seconds</b>. At 50 Hz the conveyor brings parts too fast, and they pile up.</p><p>The motor is a standard induction motor <span class="zh">感应电动机</span>. How can we slow it down without damaging it?</p>',set:{f:50,mode:'vf',load:5,boost:false}},
+{t:'Predict',h:'Commit to a prediction',b:'<p>We change the drive from <b>50 Hz to 25 Hz</b>, half the frequency. What happens to the motor speed?</p>',q:{id:'p',o:['It stays the same','It falls to about half','It falls to about one quarter'],a:1,why:'Now test it: open the next step and move the slider to 25 Hz.'},set:{f:50}},
+{t:'Test',h:'Test it: move the frequency to 25 Hz',b:'<p>Write down the speed at 50, 40, 30 and 25 Hz. Then set the voltage to <b>fixed at 380 V</b> and watch the magnetic flux <span class="zh">磁通</span> and the current <span class="zh">电流</span>.</p>'},
+{t:'Explain',h:'Speed follows frequency. Flux follows voltage divided by frequency.',b:'<p>Synchronous speed <span class="zh">同步转速</span>: <b>n<sub>s</sub> = 60 f / p</b>. With 2 pole pairs at 50 Hz, n<sub>s</sub> = 1500 rpm. The rotor turns a little slower. That difference is slip <span class="zh">转差率</span>.</p><p>If we halve f but keep 380 V, V/f doubles, the iron is over-fluxed and the current rises. So the drive lowers voltage and frequency <b>together</b>.</p>',set:{f:25,mode:'vf'}},
+{t:'Apply',h:'Your turn: match the conveyor to the robot',b:'<p>Find the frequency that delivers one part every <b>4.0 seconds</b>, with a normal load. Parts are 0.5 m apart.</p><p id="ch"></p>',set:{f:50,mode:'vf',load:5,boost:false}},
+{t:'Exit ticket',h:'Exit ticket: one minute, no notes',b:'<p>A 4-pole motor runs from a drive at 40 Hz. What is its synchronous speed?</p>',q:{id:'e',o:['1500 rpm','1200 rpm','600 rpm'],a:1,why:'60 × 40 / 2 = 1200 rpm. The rotor itself turns slightly slower because of slip.'}}];
+steps.forEach((s,i)=>{const b=document.createElement('button');b.className='tab';b.textContent=(i+1)+'. '+s.t;b.onclick=()=>go(i);$('tabs').append(b)});
+const nv=document.createElement('div');nv.className='nav';nv.innerHTML='<button class="btn alt" id="bk">Back</button><button class="btn" id="nx">Next</button>';$('tabs').append(nv);$('bk').onclick=()=>go(cur-1);$('nx').onclick=()=>go(cur+1);
+function go(i){if(i<0||i>=steps.length)return;cur=i;const s=steps[i];document.querySelectorAll('.tab').forEach((t,k)=>k===i?t.setAttribute('aria-current','step'):t.removeAttribute('aria-current'));$('bk').disabled=i===0;$('nx').disabled=i===steps.length-1;
+ $('step').innerHTML='<h1>'+s.h+'</h1>'+s.b+(s.q?'<div class="opts">'+s.q.o.map((o,k)=>`<button data-k="${k}">${o}</button>`).join('')+'</div><p id="why"></p>':'');
+ if(s.q){$('step').querySelectorAll('.opts button').forEach(b=>b.onclick=()=>{picked[s.q.id]=+b.dataset.k;mark(s.q)});mark(s.q)}
+ if(s.set){if('f'in s.set)$('f').value=s.set.f;if(s.set.mode)$('mode').value=s.set.mode;if(s.set.load)$('load').value=s.set.load;if('boost'in s.set)$('boost').checked=s.set.boost}
+ $('lab').style.display=s.q?'none':'';document.querySelector('.note').style.display=s.q?'none':'';$('step').classList.toggle('big',!!s.q);draw()}
+function mark(q){const p=picked[q.id];if(p===undefined)return;$('step').querySelectorAll('.opts button').forEach((b,k)=>{b.className=q.id==='p'?(k===p?'sel':''):(k===q.a?'good':k===p?'bad':'')});$('why').textContent=q.id==='p'?'Prediction recorded. '+q.why:(p===q.a?'Correct. ':'Not quite. ')+q.why}
+const st=()=>({f:+$('f').value,mode:$('mode').value,load:+$('load').value,boost:$('boost').checked});let R;
+function draw(){const s=st();R=operate(s.f,s.mode,s.boost,s.load);$('fv').textContent=s.f;$('boost').disabled=s.mode==='fixed';
+ const hot=R.flux>125,rows=[['Motor speed',R.stalled?'Stalled':R.n.toFixed(0)+' rpm',R.stalled],['Synchronous',R.ns.toFixed(0)+' rpm'],['Slip',R.stalled?'100 %':R.slip.toFixed(1)+' %'],['Voltage',R.V.toFixed(0)+' V'],['Flux',R.flux.toFixed(0)+' %',hot],['Current',R.I.toFixed(1)+' A',R.I>3.2],['Belt speed',(R.belt*100).toFixed(1)+' cm/s'],['One part every',R.stalled?'none':R.gap.toFixed(1)+' s']];
+ $('read').innerHTML=rows.map(r=>`<div>${r[0]}<b${r[2]?' style="color:var(--warn)"':''}>${r[1]}</b></div>`).join('');
+ const nm=1800,tm=Math.max(30,Math.ceil(R.Tmax/10)*10),x=n=>52+n/nm*450,y=t=>285-t/tm*255;let g='';
+ for(let n=0;n<=1800;n+=300)g+=`<line x1="${x(n)}" x2="${x(n)}" y1="30" y2="285" stroke="#e6ebee"/><text x="${x(n)}" y="303" font-size="13" fill="#566470" text-anchor="middle">${n}</text>`;
+ for(let t=0;t<=tm;t+=tm/5)g+=`<text x="44" y="${y(t)+4}" font-size="13" fill="#566470" text-anchor="end">${t}</text>`;
+ const path=(f,V)=>{let d='';const ns=60*f/M.p;for(let i=0;i<=150;i++){const n=ns*i/150;d+=(i?'L':'M')+x(n).toFixed(1)+' '+y(torque(f,V,n)).toFixed(1)}return d};
+ if(tm<=30)g+=`<path d="${path(50,380)}" fill="none" stroke="#b8c3cb" stroke-width="2" stroke-dasharray="5 4"/><text x="58" y="24" font-size="13" fill="#7b8893">Dashed: 50 Hz, 380 V</text>`;
+ g+=`<path d="${path(s.f,R.V)}" fill="none" stroke="#0a6470" stroke-width="3.5"/><line x1="52" x2="502" y1="${y(s.load)}" y2="${y(s.load)}" stroke="#c04a12" stroke-width="2"/><text x="500" y="${y(s.load)-7}" font-size="13" fill="#c04a12" text-anchor="end">Load</text>`;
+ if(!R.stalled)g+=`<circle cx="${x(R.n)}" cy="${y(s.load)}" r="7" fill="#c04a12" stroke="#fff" stroke-width="2"/>`;
+ g+=`<text x="277" y="324" font-size="14" fill="#1a2530" text-anchor="middle">Speed (rpm)</text><text x="502" y="24" font-size="14" fill="#1a2530" text-anchor="end">Torque (N·m)</text>`;$('chart').innerHTML=g;
+ const c=$('ch');if(c){const ok=!R.stalled&&Math.abs(R.gap-4)<=.1&&s.load===5&&s.mode==='vf';c.innerHTML=ok?`<b style="color:var(--ok)">Matched at ${s.f} Hz. The robot and the conveyor now work at the same rate.</b>`:R.stalled?'The motor cannot start this load.':R.gap<4?'Parts arrive too fast.':'The robot is waiting.'}}
+['f','mode','load','boost'].forEach(i=>$(i).addEventListener('input',draw));
+const cx=$('cell').getContext('2d');let off=0,last=0,arm=0,carry=0;const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function rr(x,y,w,h,r,c){cx.fillStyle=c;cx.beginPath();cx.roundRect(x,y,w,h,r);cx.fill()}
+function frame(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;const px=300,sp=CELL.pitch*px;if(R&&!still)off+=R.belt*px*dt;arm+=dt;
+ cx.clearRect(0,0,900,380);rr(40,240,620,26,13,'#46545f');cx.fillStyle='#8b99a3';for(let i=0;i<24;i++){const xx=52+((i*26+off)%624);if(xx<648)cx.fillRect(xx,250,9,6)}
+ [[70,253],[630,253]].forEach(([a,b])=>{cx.fillStyle='#1a2530';cx.beginPath();cx.arc(a,b,20,0,7);cx.fill();cx.strokeStyle='#fff';cx.lineWidth=3;const q=off/12;cx.beginPath();cx.moveTo(a,b);cx.lineTo(a+15*Math.cos(q),b+15*Math.sin(q));cx.stroke()});
+ cx.fillStyle='#5a6974';cx.fillRect(110,266,12,84);cx.fillRect(570,266,12,84);rr(30,300,92,50,6,'#0a6470');cx.fillStyle='#fff';cx.font='600 16px sans-serif';cx.fillText('Motor',52,331);cx.strokeStyle='#5a6974';cx.lineWidth=5;cx.beginPath();cx.moveTo(70,300);cx.lineTo(70,273);cx.stroke();
+ for(let k=0;k<6;k++){const xx=60+((k*sp+off)%(6*sp))-sp*.5;if(xx>42&&xx<598)rr(xx,206,36,34,4,'#d9822b')}
+ const cyc=(arm%4)/4,u=cyc<.5?(1-Math.cos(cyc*4*Math.PI/1))/2:0,e=cyc<.5?Math.sin(cyc*Math.PI*2)**2:0;
+ const hx=620+165*(cyc<.25?1-cyc*4:cyc<.6?(cyc-.25)/.35:1),hy=cyc<.25?120+80*cyc*4:cyc<.6?200-50*Math.sin((cyc-.25)/.35*Math.PI):150-30*(cyc-.6)/.4;
+ const bx=760,by=300,L1=125,L2=135;let dx=hx-bx,dy=hy-by,d=Math.min(L1+L2-1,Math.hypot(dx,dy)),a=Math.atan2(dy,dx),g=Math.acos((L1*L1+d*d-L2*L2)/(2*L1*d));const ex=bx+L1*Math.cos(a+g),ey=by+L1*Math.sin(a+g);
+ rr(725,300,70,50,6,'#46545f');cx.strokeStyle='#e0a100';cx.lineCap='round';cx.lineWidth=24;cx.beginPath();cx.moveTo(bx,by);cx.lineTo(ex,ey);cx.stroke();cx.lineWidth=17;cx.beginPath();cx.moveTo(ex,ey);cx.lineTo(hx,hy);cx.stroke();cx.fillStyle='#1a2530';[[bx,by,11],[ex,ey,9]].forEach(p=>{cx.beginPath();cx.arc(p[0],p[1],p[2],0,7);cx.fill()});cx.fillRect(hx-14,hy,28,7);cx.fillRect(hx-14,hy,5,20);cx.fillRect(hx+9,hy,5,20);
+ if(cyc>.25&&cyc<.6&&R&&!R.stalled)rr(hx-9,hy+8,18,22,3,'#d9822b');
+ cx.fillStyle='#1a2530';cx.font='600 24px sans-serif';if(R)cx.fillText(R.stalled?'Motor stalled: no parts':'One part every '+R.gap.toFixed(1)+' s',40,48);cx.fillStyle='#566470';cx.font='18px sans-serif';cx.fillText('Robot needs one part every 4.0 s',40,76);requestAnimationFrame(frame)}
+go(0);requestAnimationFrame(frame);
+</script></body></html>
